@@ -16,5 +16,6 @@
   "homepage": "https://github.com/H-ZHOWEI/iseki-arrest",
   "fallback": {
     "pc": "dist/异色逮捕计划.exe"
-  }
+  },
+  "release_date": "2026-11-28"
 }
