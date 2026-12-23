@@ -1,7 +1,7 @@
 {
   "name": "异色逮捕计划",
   "description": "《洛克王国》异色精灵统计与逮捕辅助工具，支持数据勾选发布与内容比对。",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "platforms": [
     "pc"
   ],
@@ -17,5 +17,5 @@
   "fallback": {
     "pc": "dist/异色逮捕计划.exe"
   },
-  "release_date": "2026-11-28"
+  "release_date": "2026-12-23"
 }
