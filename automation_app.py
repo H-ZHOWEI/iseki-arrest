@@ -59,7 +59,7 @@ import urllib.error
 import urllib.parse
 
 # ----------------------------- 版本号（单一来源，自动更新会读取此处）--------------------------------
-APP_VERSION = "1.7.1"
+APP_VERSION = "1.7.2"
 DEFAULT_UPDATE_REPO = "https://raw.githubusercontent.com/H-ZHOWEI/iseki-arrest/main/version.json"  # 默认更新清单（仓库根目录 version.json，模仿「喵想奇记」把 exe 提交进仓库 dist/ 的方式）
 DEFAULT_DATA_URL = "https://raw.githubusercontent.com/H-ZHOWEI/iseki-arrest/main/data/game_data.json"  # 游戏数据包（预设精灵库 + 赛季），检查更新时顺带同步
 GITHUB_API = "https://api.github.com"  # 发布者上传数据包用（单独定义便于测试指向本地 mock）
@@ -3690,7 +3690,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         for (let p of filtered) {
             let typeIcon = p.type === 'wonder' ? '✨' : '🍃';
             let seasonName = p.defaultSeasonId ? (seasons.find(s => s.id === p.defaultSeasonId)?.name || '未知赛季') : '无';
-            let categoryDisplay = p.category || '未分类';
+            let categoryDisplay = p.category || '默认无分类';
             let categoryIcon = categoryDisplay === '通行证精灵' ? '📜' : '🏷️';
 
             html += `<div class="preset-item" data-id="${p.id}">
@@ -3741,6 +3741,39 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         }
     }
 
+    // 把存储值转成下拉框 value：null/''→''（默认无分类），'通行证精灵'→'__通用__'
+    function categorySelectValueOf(cat) {
+        return (!cat || cat === '默认无分类') ? '' : (cat === '通行证精灵' ? '__通用__' : cat);
+    }
+
+    // 精灵分类下拉统一选项：📂 默认无分类 / 📜 通行证精灵（通用）/ 赛季专属分类
+    // selectedCat: 当前分类（null / '' = 默认无分类，'通行证精灵' = 通用）
+    // extraCat: 当前精灵已有的分类，若不在赛季分类列表里也保留一项，避免打开编辑时悄悄丢失
+    function buildCategoryOptions(selectedCat, season, extraCat) {
+        const cur = categorySelectValueOf(selectedCat);
+        const escAttr = v => escapeHtml(v).replace(/"/g, '&quot;');
+        let opts = `<option value="" ${!cur ? 'selected' : ''}>📂 默认无分类</option>`;
+        opts += `<option value="__通用__" ${cur === '__通用__' ? 'selected' : ''}>📜 通行证精灵（通用）</option>`;
+        const seen = new Set();
+        if (season && Array.isArray(season.categories)) {
+            season.categories.forEach(cat => {
+                if (!cat || cat === '通行证精灵' || seen.has(cat)) return;
+                seen.add(cat);
+                opts += `<option value="${escAttr(cat)}" ${cur === cat ? 'selected' : ''}>🏷️ ${escapeHtml(cat)}</option>`;
+            });
+        }
+        if (extraCat && extraCat !== '通行证精灵' && !seen.has(extraCat)) {
+            opts += `<option value="${escAttr(extraCat)}" ${cur === extraCat ? 'selected' : ''}>🏷️ ${escapeHtml(extraCat)}</option>`;
+        }
+        return opts;
+    }
+
+    function categoryHintText(selectValue, season) {
+        if (!selectValue) return '💡 默认无分类：不属于通行证或赛季专属分类的普通精灵';
+        if (selectValue === '__通用__') return '💡 通行证精灵为通用分类，所有赛季均可使用';
+        return season ? `💡 "${season.name}" 赛季专属分类` : '💡 赛季专属分类';
+    }
+
     function openPresetEditDialog(preset){
         const allAttrs=getAllAttributes();
         const modal=document.createElement('div'); modal.className='modal';
@@ -3753,14 +3786,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         });
         seasonOptions += `</select>`;
 
-        // 分类选项（根据当前选中的赛季动态变化）
-        let categoryOptions = `<option value="__通用__" ${preset.category === '通行证精灵' ? 'selected' : ''}>📜 通行证精灵（通用）</option>`;
         let currentSeason = seasons.find(s => s.id === preset.defaultSeasonId);
-        if (currentSeason && currentSeason.categories) {
-            currentSeason.categories.forEach(cat => {
-                categoryOptions += `<option value="${escapeHtml(cat)}" ${preset.category === cat ? 'selected' : ''}>${escapeHtml(cat)}</option>`;
-            });
-        }
+        let categoryOptions = buildCategoryOptions(preset.category, currentSeason, preset.category);
 
         modal.innerHTML=`<div class="modal-content"><h3>修改预设精灵</h3>
             <div><label>名称</label><input id="editPresetName" value="${escapeHtml(preset.name)}"></div>
@@ -3771,7 +3798,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             <div><label>精灵分类</label>
                 <select id="editPresetCategory" style="width:100%;">${categoryOptions}</select>
             </div>
-            <div style="font-size:0.7rem; color:#5a7a4a; margin-top:4px;" id="editCategoryHint">💡 通行证精灵为通用分类</div>
+            <div style="font-size:0.7rem; color:#5a7a4a; margin-top:4px;" id="editCategoryHint">${categoryHintText(categorySelectValueOf(preset.category), currentSeason)}</div>
             <div style="display:flex; gap:8px; margin-top:16px;"><button id="savePresetEdit">保存</button><button id="cancelModal">取消</button></div>
         </div>`;
         document.body.appendChild(modal);
@@ -3784,18 +3811,22 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         seasonSelect.addEventListener('change', function() {
             let seasonId = parseInt(this.value);
             let selectedSeason = seasons.find(s => s.id === seasonId);
-            let options = `<option value="__通用__" ${preset.category === '通行证精灵' ? 'selected' : ''}>📜 通行证精灵（通用）</option>`;
-            if (selectedSeason && selectedSeason.categories && selectedSeason.categories.length > 0) {
-                selectedSeason.categories.forEach(cat => {
-                    options += `<option value="${escapeHtml(cat)}" ${preset.category === cat ? 'selected' : ''}>${escapeHtml(cat)}</option>`;
-                });
-                hintDiv.textContent = `💡 当前赛季 "${selectedSeason.name}" 的专属分类`;
-            } else if (selectedSeason) {
-                hintDiv.textContent = `💡 当前赛季暂无专属分类，请在赛季管理中先添加分类`;
-            } else {
-                hintDiv.textContent = `💡 通行证精灵为通用分类，所有赛季均可使用`;
+            // 保留用户当前选择：默认无分类 / 通行证通用始终有效；赛季专属分类仅在新赛季有同名分类时保留
+            let prev = categorySelect.value;
+            let keep = prev;
+            if (prev && prev !== '__通用__' && !(selectedSeason && (selectedSeason.categories || []).includes(prev))) {
+                keep = '';
             }
-            categorySelect.innerHTML = options;
+            categorySelect.innerHTML = buildCategoryOptions(keep, selectedSeason, null);
+            hintDiv.textContent = categoryHintText(categorySelect.value, selectedSeason);
+            if (prev !== categorySelect.value) {
+                hintDiv.textContent += '（原分类不属于该赛季，已切回默认无分类）';
+            }
+        });
+
+        categorySelect.addEventListener('change', function() {
+            hintDiv.textContent = categoryHintText(this.value,
+                seasons.find(s => s.id === parseInt(seasonSelect.value)));
         });
 
         modal.querySelector('#savePresetEdit').onclick = function() {
@@ -3809,7 +3840,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 let seasonVal = modal.querySelector('#editPresetSeason').value;
                 preset.defaultSeasonId = seasonVal ? parseInt(seasonVal) : null;
                 let category = modal.querySelector('#editPresetCategory').value;
-                preset.category = category === '__通用__' ? '通行证精灵' : category;
+                preset.category = category === '__通用__' ? '通行证精灵' : (category || null);
                 preset.updatedAt = new Date().toISOString();
                 persistAll();
                 syncWithPreset();
@@ -4636,9 +4667,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 seasonOptions += `<option value="${s.id}" ${selected}>${escapeHtml(s.name)}</option>`;
             });
 
-            // ---- 分类选项（默认只有通用选项） ----
-            let categoryOptions = `<option value="">-- 不选择分类 --</option>`;
-            categoryOptions += `<option value="__通用__">📜 通行证精灵（通用）</option>`;
+            // ---- 分类选项（默认「📂 默认无分类」，与编辑弹窗保持一致） ----
+            let defaultSeason = seasons.find(s => s.id === latestSeasonId);
+            let categoryOptions = buildCategoryOptions('', defaultSeason, null);
 
             modal.innerHTML = `<div class="modal-content">
                 <h3>新增预设精灵</h3>
@@ -4657,7 +4688,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 <div><label>精灵分类</label>
                     <select id="newPresetCategory" style="width:100%;">${categoryOptions}</select>
                 </div>
-                <div style="font-size:0.7rem; color:#5a7a4a; margin-top:4px;" id="categoryHint">💡 可选择通行证精灵（通用）或赛季专属分类</div>
+                <div style="font-size:0.7rem; color:#5a7a4a; margin-top:4px;" id="categoryHint">💡 默认无分类：大多数精灵都选这一项；也可选择通行证精灵或赛季专属分类</div>
                 <div style="display:flex; gap:8px; margin-top:16px;">
                     <button id="confirmAddPreset" class="primary">添加</button>
                     <button id="cancelAddPreset">取消</button>
@@ -4672,20 +4703,17 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
             function updateCategories(seasonId) {
                 let selectedSeason = seasons.find(s => s.id === seasonId);
-                // 保留空选项和通用选项
-                let options = `<option value="">-- 不选择分类 --</option>`;
-                options += `<option value="__通用__">📜 通行证精灵（通用）</option>`;
-                if (selectedSeason && selectedSeason.categories && selectedSeason.categories.length > 0) {
-                    selectedSeason.categories.forEach(cat => {
-                        options += `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`;
-                    });
-                    hintDiv.textContent = `💡 可选择通行证精灵（通用）或 "${selectedSeason.name}" 的专属分类`;
-                } else if (selectedSeason) {
-                    hintDiv.textContent = `💡 当前赛季暂无专属分类，可在赛季管理中先添加分类`;
-                } else {
-                    hintDiv.textContent = `💡 可选择通行证精灵（通用）或赛季专属分类`;
+                let prev = categorySelectValueOf(categorySelect.value);
+                // 换季时保留仍有效的选择，否则回到「默认无分类」
+                if (prev && prev !== '__通用__' && !(selectedSeason && (selectedSeason.categories || []).includes(prev))) {
+                    prev = '';
                 }
-                categorySelect.innerHTML = options;
+                categorySelect.innerHTML = buildCategoryOptions(prev, selectedSeason, null);
+                let hint = categoryHintText(categorySelect.value, selectedSeason);
+                if (selectedSeason && !(selectedSeason.categories || []).length) {
+                    hint += '（该赛季暂无专属分类，可在赛季管理中添加）';
+                }
+                hintDiv.textContent = hint;
             }
 
             // 初始化分类（根据默认选中的赛季）
@@ -4694,6 +4722,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             seasonSelect.addEventListener('change', function() {
                 let seasonId = parseInt(this.value) || null;
                 updateCategories(seasonId);
+            });
+
+            categorySelect.addEventListener('change', function() {
+                hintDiv.textContent = categoryHintText(this.value,
+                    seasons.find(s => s.id === parseInt(seasonSelect.value) || null));
             });
 
             modal.querySelector('#confirmAddPreset').onclick = function() {
@@ -4728,7 +4761,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                     persistAll();
                     fullRender();
                     modal.remove();
-                    let categoryDisplay = categoryToStore || '未分类';
+                    let categoryDisplay = categoryToStore || '默认无分类';
                     alert(`已添加预设精灵 "${name}"，分类：${categoryDisplay}`);
                 } catch(e) {
                     alert('添加失败：' + e.message);
