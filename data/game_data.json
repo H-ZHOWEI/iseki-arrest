@@ -1,9 +1,9 @@
 {
-  "data_version": "2026-11-20T11:11:47.632Z",
-  "updated_at": "2026-11-20T11:11:47.632Z",
+  "data_version": "2026-12-24T01:46:09.306Z",
+  "updated_at": "2026-12-24T01:46:09.306Z",
   "app": "异色逮捕计划",
-  "schema": 1,
-  "note": "预设精灵库与赛季数据。由软件「设置 → 软件更新 → 导出数据包」生成，覆盖仓库 data/game_data.json 即可发布。",
+  "schema": 2,
+  "note": "赛季、预设精灵库、咕噜球仓库球种（不含库存）与成长计划设置。由软件「设置 → 软件更新 → 导出数据包」生成，覆盖仓库 data/game_data.json 即可发布。",
   "seasons": [
     {
       "name": "S4：月涌狂想",
@@ -34,6 +34,12 @@
       "order": 5,
       "startDate": "2026-11-05",
       "endDate": "2026-12-31"
+    },
+    {
+      "name": "S6：共绘祈愿",
+      "order": 6,
+      "startDate": "2026-12-31",
+      "endDate": "2027-03-11"
     }
   ],
   "spirits": [
@@ -206,6 +212,264 @@
       ],
       "type": "normal",
       "season": "S5：圣龙宝藏"
+    },
+    {
+      "name": "毛线虫（梭织团团）",
+      "attrs": [
+        "萌"
+      ],
+      "type": "wonder",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "毛线虫（针织哼哼）",
+      "attrs": [
+        "萌",
+        "武"
+      ],
+      "type": "wonder",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "褓宝豆",
+      "attrs": [
+        "草",
+        "普通"
+      ],
+      "type": "wonder",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "沙燕儿",
+      "attrs": [
+        "翼"
+      ],
+      "type": "wonder",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "晃晃驹",
+      "attrs": [
+        "普通"
+      ],
+      "type": "wonder",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "风信舟",
+      "attrs": [
+        "幽"
+      ],
+      "type": "wonder",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "爱米鼠",
+      "attrs": [
+        "火"
+      ],
+      "type": "wonder",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "小糖罐",
+      "attrs": [
+        "虫"
+      ],
+      "type": "wonder",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "弹珠猪",
+      "attrs": [
+        "光",
+        "萌"
+      ],
+      "type": "wonder",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "削削猬",
+      "attrs": [
+        "普通"
+      ],
+      "type": "wonder",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "小皮擦",
+      "attrs": [
+        "幻"
+      ],
+      "type": "normal",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "护主犬",
+      "attrs": [
+        "草"
+      ],
+      "type": "normal",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "鹭灯",
+      "attrs": [
+        "草"
+      ],
+      "type": "normal",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "咔咔羽毛",
+      "attrs": [
+        "草"
+      ],
+      "type": "normal",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "小钻鼠",
+      "attrs": [
+        "草"
+      ],
+      "type": "normal",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "霹雳宝宝",
+      "attrs": [
+        "草"
+      ],
+      "type": "normal",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "烈钻鸟",
+      "attrs": [
+        "草"
+      ],
+      "type": "normal",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "雪灵兽",
+      "attrs": [
+        "草"
+      ],
+      "type": "normal",
+      "season": "S6：共绘祈愿"
+    },
+    {
+      "name": "骨朵鸟",
+      "attrs": [
+        "草"
+      ],
+      "type": "normal",
+      "season": "S6：共绘祈愿"
     }
-  ]
+  ],
+  "balls": [
+    {
+      "name": "普通咕噜球",
+      "attr1": "",
+      "attr2": "",
+      "isSeason": false
+    },
+    {
+      "name": "高级咕噜球",
+      "attr1": "",
+      "attr2": "",
+      "isSeason": false
+    },
+    {
+      "name": "光合球",
+      "attr1": "草",
+      "attr2": "光",
+      "isSeason": false
+    },
+    {
+      "name": "网兜球",
+      "attr1": "水",
+      "attr2": "翼",
+      "isSeason": false
+    },
+    {
+      "name": "调温球",
+      "attr1": "火",
+      "attr2": "冰",
+      "isSeason": false
+    },
+    {
+      "name": "淘沙球",
+      "attr1": "地",
+      "attr2": "虫",
+      "isSeason": false
+    },
+    {
+      "name": "绝缘球",
+      "attr1": "电",
+      "attr2": "毒",
+      "isSeason": false
+    },
+    {
+      "name": "美妙球",
+      "attr1": "萌",
+      "attr2": "普通",
+      "isSeason": false
+    },
+    {
+      "name": "好战球",
+      "attr1": "武",
+      "attr2": "龙",
+      "isSeason": false
+    },
+    {
+      "name": "暗星球",
+      "attr1": "幽",
+      "attr2": "恶",
+      "isSeason": false
+    },
+    {
+      "name": "变幻球",
+      "attr1": "幻",
+      "attr2": "机械",
+      "isSeason": false
+    },
+    {
+      "name": "捕光球",
+      "attr1": "",
+      "attr2": "",
+      "isSeason": false
+    },
+    {
+      "name": "奇趣球",
+      "attr1": "",
+      "attr2": "",
+      "isSeason": false
+    },
+    {
+      "name": "国王球",
+      "attr1": "",
+      "attr2": "",
+      "isSeason": false
+    },
+    {
+      "name": "棱镜球",
+      "attr1": "",
+      "attr2": "",
+      "isSeason": false
+    },
+    {
+      "name": "织梦棱镜球",
+      "attr1": "",
+      "attr2": "",
+      "isSeason": false
+    }
+  ],
+  "growthSettings": {
+    "materialsPerRun": 3,
+    "runsPerWeek": 3,
+    "sealsPerRun": 1
+  }
 }
