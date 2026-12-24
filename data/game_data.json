@@ -1,6 +1,6 @@
 {
-  "data_version": "2026-12-24T01:46:09.306Z",
-  "updated_at": "2026-12-24T01:46:09.306Z",
+  "data_version": "2026-12-24T02:27:27.522Z",
+  "updated_at": "2026-12-24T02:27:27.522Z",
   "app": "异色逮捕计划",
   "schema": 2,
   "note": "赛季、预设精灵库、咕噜球仓库球种（不含库存）与成长计划设置。由软件「设置 → 软件更新 → 导出数据包」生成，覆盖仓库 data/game_data.json 即可发布。",
@@ -437,6 +437,12 @@
       "isSeason": false
     },
     {
+      "name": "可可果球",
+      "attr1": "",
+      "attr2": "",
+      "isSeason": false
+    },
+    {
       "name": "捕光球",
       "attr1": "",
       "attr2": "",
@@ -444,6 +450,30 @@
     },
     {
       "name": "奇趣球",
+      "attr1": "",
+      "attr2": "",
+      "isSeason": false
+    },
+    {
+      "name": "童话球",
+      "attr1": "",
+      "attr2": "",
+      "isSeason": false
+    },
+    {
+      "name": "失重球",
+      "attr1": "",
+      "attr2": "",
+      "isSeason": false
+    },
+    {
+      "name": "拼图球",
+      "attr1": "",
+      "attr2": "",
+      "isSeason": false
+    },
+    {
+      "name": "棉棉球",
       "attr1": "",
       "attr2": "",
       "isSeason": false
