@@ -59,7 +59,7 @@ import urllib.error
 import urllib.parse
 
 # ----------------------------- 版本号（单一来源，自动更新会读取此处）--------------------------------
-APP_VERSION = "1.7.3"
+APP_VERSION = "1.7.4"
 DEFAULT_UPDATE_REPO = "https://raw.githubusercontent.com/H-ZHOWEI/iseki-arrest/main/version.json"  # 默认更新清单（仓库根目录 version.json，模仿「喵想奇记」把 exe 提交进仓库 dist/ 的方式）
 DEFAULT_DATA_URL = "https://raw.githubusercontent.com/H-ZHOWEI/iseki-arrest/main/data/game_data.json"  # 游戏数据包（预设精灵库 + 赛季），检查更新时顺带同步
 GITHUB_API = "https://api.github.com"  # 发布者上传数据包用（单独定义便于测试指向本地 mock）
@@ -1919,9 +1919,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (isPublisherMode()) return false;   // 发布者要提前维护下赛季内容，不隐藏
         const st = getFutureStaged();
         const idToName = {};
-        seasons.forEach(function (s) { if (s) idToName[s.id] = String(s.name || '').trim(); });
+        // V1.7.4：暂存区里的未开始赛季也算——首次隐藏后本地 seasons 已不含它们，
+        // 再次同步时若漏算，刚补上赛季标签的球种/精灵就不会被隐藏。
+        seasons.concat(st.seasons).forEach(function (s) { if (s) idToName[s.id] = String(s.name || '').trim(); });
         const futureNames = {};
-        seasons.forEach(function (s) {
+        seasons.concat(st.seasons).forEach(function (s) {
             if (s && isSeasonNotStarted(s.startDate)) futureNames[String(s.name || '').trim()] = true;
         });
         if (!Object.keys(futureNames).length) return false;
@@ -1953,6 +1955,60 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         });
         saveFutureStaged(st);
         return true;
+    }
+
+    // ===== V1.7.4：以远端数据包为准，校正球种的「所属赛季」标签 =====
+    // 1.7.3 曾把包里的下赛季标签回填到本地已有球种，导致旧赛季的球被误当成下赛季球隐藏。
+    // 这里以数据包为权威：包中同名球不再属于「未开始赛季」时，清掉本地/暂存区的未来赛季标签，
+    // 并把被误收进暂存区的旧球种放回本地球种库（保留原 id 与库存）。返回是否改动及放回的球名。
+    function reconcileBallSeasonMeta(pack) {
+        const futureNames = futureSeasonNamesOf(pack);
+        const packSeason = {};
+        ((pack && pack.balls) || []).forEach(function (rb) {
+            if (rb && rb.name) packSeason[String(rb.name).trim()] = String(rb.season || '').trim();
+        });
+        let changed = false;
+        const restored = [];
+        const nameOf = function (b) { return String((b && b.name) || '').trim(); };
+        // 本地球种：标签指向未开始赛季，但包里该球已不属于未开始赛季 → 清掉标签（不改其它字段）
+        ballTypes.forEach(function (b) {
+            if (!b) return;
+            const nm = nameOf(b);
+            const bs = String(b.season || '').trim();
+            if (!bs || !(bs in futureNames)) return;        // 本地标签本来就不是未开始赛季
+            if (!(nm in packSeason)) return;                 // 包里没这个球，不贸然改
+            if (futureNames[packSeason[nm]]) return;         // 包里仍属未开始赛季
+            b.season = '';
+            changed = true;
+        });
+        // 暂存区球种：包中该球不再需要延后 → 放回本地球种库；只记了名字的也从延后名单移除
+        const st = getFutureStaged();
+        st.balls = st.balls.filter(function (b) {
+            if (!b || !b.name) return false;
+            const nm = nameOf(b);
+            if (!(nm in packSeason)) return true;            // 包里没这球，保持原样
+            if (futureNames[packSeason[nm]]) return true;    // 仍需延后，继续暂存
+            if (!ballTypes.some(function (x) { return nameOf(x) === nm; })) {
+                if (String(b.season || '').trim() in futureNames) b.season = '';
+                ballTypes.push(b);
+                if (inventory[b.id] === undefined) inventory[b.id] = 0;
+                restored.push(nm);
+            }
+            changed = true;
+            return false;
+        });
+        const restoredSet = new Set(restored);
+        st.ballNames = st.ballNames.filter(function (nmRaw) {
+            const nm = String(nmRaw || '').trim();
+            if (!nm || !(nm in packSeason)) return true;    // 未知的保持原样
+            if (futureNames[packSeason[nm]]) return true;    // 仍属未开始赛季
+            if (restoredSet.has(nm)) return false;           // 已放回
+            if (ballTypes.some(function (x) { return nameOf(x) === nm; })) return false;  // 本地已有
+            changed = true;                                   // 本地没有：交给后续 diff 正常新增
+            return false;
+        });
+        if (changed) saveFutureStaged(st);
+        return { changed: changed, restored: restored };
     }
 
     // 把已到开始日期的赛季内容放回界面；revealAll=true 时发布者模式全部放回。
@@ -5674,14 +5730,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const fromFile = String(res.source || '').indexOf('file:') === 0;
         const viaMirror = !fromFile && !!res.source && res.source !== getDataPackUrl();
 
-        if (remoteVer && remoteVer === skippedDataVersion) {
-            if (st) st.textContent = '已跳过本次数据更新（下次启动会再提示）';
-            setTopDataStatus('📦 游戏数据：已跳过本次更新（下次启动会再提示）', '#a8622f');
-            return;
-        }
-
-        // V1.7.3：回填球种的「所属赛季」元数据（只补标签，不碰名字/属性/库存），
-        // 并把延后推送的球种名字记进暂存区，赛季开始时就能准确放回
+        // V1.7.4：先以数据包为准校正球种「所属赛季」标签（清掉误标的未来赛季标签、把被误藏的旧球放回），
+        // 再给本地缺失标签的球种补标签（让此前提前同步到本地的下赛季球也能正确隐藏/延后），
+        // 并记录本批延后的新球种名字，赛季开始后能准确放出。
+        // 这段与「跳过本次更新」无关：即使跳过，也要把误藏的球种纠正回来。
+        const recon = reconcileBallSeasonMeta(pack);
         const futureNames = futureSeasonNamesOf(pack);
         const hasFuturePack = Object.keys(futureNames).length > 0;
         const packTagsBalls = (pack.balls || []).some(b => b && String(b.season || '').trim());
@@ -5702,8 +5755,14 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             deferredBallNames.forEach(nm => { if (!staged.ballNames.includes(nm)) staged.ballNames.push(nm); });
             saveFutureStaged(staged);
         }
-        if (ballMetaChanged) persistAll();
+        if (recon.changed || ballMetaChanged) persistAll();
         hideUnstartedSeasonData();
+
+        if (remoteVer && remoteVer === skippedDataVersion) {
+            if (st) st.textContent = '已跳过本次数据更新（下次启动会再提示）';
+            setTopDataStatus('📦 游戏数据：已跳过本次更新（下次启动会再提示）', '#a8622f');
+            return;
+        }
 
         const diff = diffGameData(pack);
         const totalNew = diff.seasons.length + diff.spirits.length + diff.balls.length + (diff.growth ? 1 : 0);

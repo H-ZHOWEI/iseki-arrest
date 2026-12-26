@@ -1,6 +1,6 @@
 {
-  "data_version": "2026-12-26T07:16:12.802Z",
-  "updated_at": "2026-12-26T07:16:12.802Z",
+  "data_version": "2026-12-26T07:26:20.707Z",
+  "updated_at": "2026-12-26T07:26:20.707Z",
   "app": "异色逮捕计划",
   "schema": 2,
   "note": "赛季、预设精灵库、咕噜球球种（名字/属性/是否赛季球/所属赛季，不含库存）与成长计划设置。由软件「设置 → 软件更新 → 导出数据包」生成，覆盖仓库 data/game_data.json 即可发布。",
@@ -452,7 +452,7 @@
       "attr1": "",
       "attr2": "",
       "isSeason": false,
-      "season": "S6：共绘祈愿"
+      "season": ""
     },
     {
       "name": "捕光球",
@@ -473,21 +473,21 @@
       "attr1": "",
       "attr2": "",
       "isSeason": false,
-      "season": "S6：共绘祈愿"
+      "season": ""
     },
     {
       "name": "失重球",
       "attr1": "",
       "attr2": "",
       "isSeason": false,
-      "season": "S6：共绘祈愿"
+      "season": ""
     },
     {
       "name": "拼图球",
       "attr1": "",
       "attr2": "",
       "isSeason": false,
-      "season": "S6：共绘祈愿"
+      "season": ""
     },
     {
       "name": "棉棉球",
