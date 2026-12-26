@@ -1,9 +1,9 @@
 {
-  "data_version": "2026-12-24T02:27:27.522Z",
-  "updated_at": "2026-12-24T02:27:27.522Z",
+  "data_version": "2026-12-26T07:16:12.802Z",
+  "updated_at": "2026-12-26T07:16:12.802Z",
   "app": "异色逮捕计划",
   "schema": 2,
-  "note": "赛季、预设精灵库、咕噜球仓库球种（不含库存）与成长计划设置。由软件「设置 → 软件更新 → 导出数据包」生成，覆盖仓库 data/game_data.json 即可发布。",
+  "note": "赛季、预设精灵库、咕噜球球种（名字/属性/是否赛季球/所属赛季，不含库存）与成长计划设置。由软件「设置 → 软件更新 → 导出数据包」生成，覆盖仓库 data/game_data.json 即可发布。",
   "seasons": [
     {
       "name": "S4：月涌狂想",
@@ -374,127 +374,148 @@
       "name": "普通咕噜球",
       "attr1": "",
       "attr2": "",
-      "isSeason": false
+      "isSeason": false,
+      "season": ""
     },
     {
       "name": "高级咕噜球",
       "attr1": "",
       "attr2": "",
-      "isSeason": false
+      "isSeason": false,
+      "season": ""
     },
     {
       "name": "光合球",
       "attr1": "草",
       "attr2": "光",
-      "isSeason": false
+      "isSeason": false,
+      "season": ""
     },
     {
       "name": "网兜球",
       "attr1": "水",
       "attr2": "翼",
-      "isSeason": false
+      "isSeason": false,
+      "season": ""
     },
     {
       "name": "调温球",
       "attr1": "火",
       "attr2": "冰",
-      "isSeason": false
+      "isSeason": false,
+      "season": ""
     },
     {
       "name": "淘沙球",
       "attr1": "地",
       "attr2": "虫",
-      "isSeason": false
+      "isSeason": false,
+      "season": ""
     },
     {
       "name": "绝缘球",
       "attr1": "电",
       "attr2": "毒",
-      "isSeason": false
+      "isSeason": false,
+      "season": ""
     },
     {
       "name": "美妙球",
       "attr1": "萌",
       "attr2": "普通",
-      "isSeason": false
+      "isSeason": false,
+      "season": ""
     },
     {
       "name": "好战球",
       "attr1": "武",
       "attr2": "龙",
-      "isSeason": false
+      "isSeason": false,
+      "season": ""
     },
     {
       "name": "暗星球",
       "attr1": "幽",
       "attr2": "恶",
-      "isSeason": false
+      "isSeason": false,
+      "season": ""
     },
     {
       "name": "变幻球",
       "attr1": "幻",
       "attr2": "机械",
-      "isSeason": false
+      "isSeason": false,
+      "season": ""
     },
     {
       "name": "可可果球",
       "attr1": "",
       "attr2": "",
-      "isSeason": false
+      "isSeason": false,
+      "season": "S6：共绘祈愿"
     },
     {
       "name": "捕光球",
       "attr1": "",
       "attr2": "",
-      "isSeason": false
+      "isSeason": false,
+      "season": ""
     },
     {
       "name": "奇趣球",
       "attr1": "",
       "attr2": "",
-      "isSeason": false
+      "isSeason": false,
+      "season": ""
     },
     {
       "name": "童话球",
       "attr1": "",
       "attr2": "",
-      "isSeason": false
+      "isSeason": false,
+      "season": "S6：共绘祈愿"
     },
     {
       "name": "失重球",
       "attr1": "",
       "attr2": "",
-      "isSeason": false
+      "isSeason": false,
+      "season": "S6：共绘祈愿"
     },
     {
       "name": "拼图球",
       "attr1": "",
       "attr2": "",
-      "isSeason": false
+      "isSeason": false,
+      "season": "S6：共绘祈愿"
     },
     {
       "name": "棉棉球",
       "attr1": "",
       "attr2": "",
-      "isSeason": false
+      "isSeason": false,
+      "season": "S6：共绘祈愿"
     },
     {
       "name": "国王球",
       "attr1": "",
       "attr2": "",
-      "isSeason": false
+      "isSeason": false,
+      "season": ""
     },
     {
       "name": "棱镜球",
       "attr1": "",
       "attr2": "",
-      "isSeason": false
+      "isSeason": false,
+      "season": ""
     },
     {
       "name": "织梦棱镜球",
       "attr1": "",
       "attr2": "",
-      "isSeason": false
+      "isSeason": false,
+      "season": ""
     }
   ],
   "growthSettings": {

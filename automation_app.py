@@ -59,7 +59,7 @@ import urllib.error
 import urllib.parse
 
 # ----------------------------- 版本号（单一来源，自动更新会读取此处）--------------------------------
-APP_VERSION = "1.7.2"
+APP_VERSION = "1.7.3"
 DEFAULT_UPDATE_REPO = "https://raw.githubusercontent.com/H-ZHOWEI/iseki-arrest/main/version.json"  # 默认更新清单（仓库根目录 version.json，模仿「喵想奇记」把 exe 提交进仓库 dist/ 的方式）
 DEFAULT_DATA_URL = "https://raw.githubusercontent.com/H-ZHOWEI/iseki-arrest/main/data/game_data.json"  # 游戏数据包（预设精灵库 + 赛季），检查更新时顺带同步
 GITHUB_API = "https://api.github.com"  # 发布者上传数据包用（单独定义便于测试指向本地 mock）
@@ -1389,8 +1389,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     let deleteMode = false; let selectedDeleteSpiritIds = new Set();
     let nextBallId = 100, nextPresetId = 1000, nextSpiritId = 2000, nextCapturedId = 3000, nextSeasonId = 4000, nextUnknownId = 5000;
     const NEUTRAL_BALL_NAMES = ["普通咕噜球", "高级咕噜球", "捕光球", "国王球", "棱镜球"];
-    const STORAGE = { BALLS: 'ball_final', INVENTORY: 'inv_final', PRESET: 'preset_final', SPIRITS: 'target_final', CAPTURED: 'captured_final', SNAPSHOT: 'snap_final', LASTSTOCK: 'laststock_final', BATTLEREC: 'battle_rec_final', STARTDATE: 'start_date_final', ORDERLOCK: 'order_lock_final', LOCKEDORDER: 'locked_order_final', CUSTOMSTART: 'custom_start_final', SEASONS: 'seasons_final', UNKNOWN: 'unknown_final', ACTIVETARGET: 'active_target_final' };
+    const STORAGE = { BALLS: 'ball_final', INVENTORY: 'inv_final', PRESET: 'preset_final', SPIRITS: 'target_final', CAPTURED: 'captured_final', SNAPSHOT: 'snap_final', LASTSTOCK: 'laststock_final', BATTLEREC: 'battle_rec_final', STARTDATE: 'start_date_final', ORDERLOCK: 'order_lock_final', LOCKEDORDER: 'locked_order_final', CUSTOMSTART: 'custom_start_final', SEASONS: 'seasons_final', UNKNOWN: 'unknown_final', ACTIVETARGET: 'active_target_final', FUTURE: 'future_staged_final' };
     const GROWTH_STORAGE = 'growth_plan_data';
+    let dataLoaded = false;
 
     let orderLocked = false;
     let lockedOrderIds = [];
@@ -1873,12 +1874,178 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         return changed;
     }
 
+    // ===== V1.7.3：未开始赛季的内容延后显示（同步层 + 界面层双保险） =====
+    // 发布者可以提前把下个赛季的赛季、精灵、球种写进数据包，但玩家端在系统日期
+    // 进入该赛季 startDate 之前，一律不提示、不显示；日期一到再提示用户更新。
+    function isSeasonNotStarted(startDate) {
+        if (!startDate) return false;
+        const d = new Date(String(startDate).trim().replace(/-/g, '/'));
+        if (isNaN(d.getTime())) return false;
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        return d.getTime() > today.getTime();
+    }
+
+    function futureSeasonNamesOf(pack) {
+        const names = {};
+        ((pack && pack.seasons) || []).forEach(function (s) {
+            if (s && s.name && isSeasonNotStarted(s.startDate)) names[String(s.name).trim()] = true;
+        });
+        return names;
+    }
+
+    function getFutureStaged() {
+        try {
+            const raw = localStorage.getItem(STORAGE.FUTURE);
+            const obj = raw ? JSON.parse(raw) : null;
+            return obj && typeof obj === 'object'
+                ? { seasons: obj.seasons || [], spirits: obj.spirits || [], balls: obj.balls || [], ballNames: obj.ballNames || [] }
+                : { seasons: [], spirits: [], balls: [], ballNames: [] };
+        } catch (e) {
+            return { seasons: [], spirits: [], balls: [], ballNames: [] };
+        }
+    }
+
+    function saveFutureStaged(st) {
+        if (st && (st.seasons.length || st.spirits.length || st.balls.length || st.ballNames.length)) {
+            localStorage.setItem(STORAGE.FUTURE, JSON.stringify(st));
+        } else {
+            localStorage.removeItem(STORAGE.FUTURE);
+        }
+    }
+
+    // 把本地已存在、但所属赛季还没开始的内容暂存到 STORAGE.FUTURE（不删除任何数据，
+    // 库存快照也原样保留），等赛季开始或发布者模式打开时再放回。
+    function hideUnstartedSeasonData() {
+        if (isPublisherMode()) return false;   // 发布者要提前维护下赛季内容，不隐藏
+        const st = getFutureStaged();
+        const idToName = {};
+        seasons.forEach(function (s) { if (s) idToName[s.id] = String(s.name || '').trim(); });
+        const futureNames = {};
+        seasons.forEach(function (s) {
+            if (s && isSeasonNotStarted(s.startDate)) futureNames[String(s.name || '').trim()] = true;
+        });
+        if (!Object.keys(futureNames).length) return false;
+
+        seasons = seasons.filter(function (s) {
+            if (s && futureNames[String(s.name || '').trim()]) {
+                if (!st.seasons.some(function (x) { return x.name === s.name; })) st.seasons.push(s);
+                return false;
+            }
+            return true;
+        });
+        presetSpirits = presetSpirits.filter(function (p) {
+            const nm = (p && p.defaultSeasonId !== null && p.defaultSeasonId !== undefined)
+                ? (idToName[p.defaultSeasonId] || '') : '';
+            if (futureNames[nm]) {
+                if (!st.spirits.some(function (x) { return x.name === p.name; })) st.spirits.push(p);
+                return false;
+            }
+            return true;
+        });
+        const heldBallNames = new Set(st.ballNames || []);
+        ballTypes = ballTypes.filter(function (b) {
+            const nm = String((b && b.name) || '').trim();
+            if (b && (futureNames[String(b.season || '').trim()] || heldBallNames.has(nm))) {
+                if (!st.balls.some(function (x) { return x.name === nm; })) st.balls.push(b);
+                return false;   // inventory 不删，用户库存数据原样保留
+            }
+            return true;
+        });
+        saveFutureStaged(st);
+        return true;
+    }
+
+    // 把已到开始日期的赛季内容放回界面；revealAll=true 时发布者模式全部放回。
+    // 返回是否放回过内容。
+    function releaseStagedFuture(revealAll) {
+        const st = getFutureStaged();
+        if (!st.seasons.length && !st.spirits.length && !st.balls.length) return false;
+        const releasedSeasonNames = {};
+        let changed = false;
+        st.seasons = st.seasons.filter(function (s) {
+            if (revealAll || !isSeasonNotStarted(s.startDate)) {
+                const nm = String(s.name || '').trim();
+                if (!seasons.some(function (x) { return x.name === nm; })) {
+                    seasons.push(s);
+                    releasedSeasonNames[nm] = true;
+                    changed = true;
+                }
+                return false;
+            }
+            return true;
+        });
+        // 仍未开始的赛季名（发布者模式为全部可见，不受此限）
+        const stillFuture = {};
+        if (!revealAll) {
+            seasons.concat(st.seasons).forEach(function (s) {
+                if (s && isSeasonNotStarted(s.startDate)) stillFuture[String(s.name || '').trim()] = true;
+            });
+        }
+        const idToName = {};
+        seasons.forEach(function (s) { if (s) idToName[s.id] = String(s.name || '').trim(); });
+        st.seasons.forEach(function (s) { if (s) idToName[s.id] = String(s.name || '').trim(); });
+
+        st.spirits = st.spirits.filter(function (p) {
+            const nm = String(p.name || '').trim();
+            const belong = (p && p.defaultSeasonId !== null && p.defaultSeasonId !== undefined)
+                ? (idToName[p.defaultSeasonId] || '') : '';
+            const ready = revealAll || !stillFuture[belong];
+            if (ready) {
+                if (!presetSpirits.some(function (x) { return x.name === nm; })) {
+                    presetSpirits.push(p);
+                    changed = true;
+                }
+                return false;
+            }
+            return true;
+        });
+        const heldNames = new Set(st.ballNames || []);
+        st.balls = st.balls.filter(function (b) {
+            const nm = String((b && b.name) || '').trim();
+            const ballSeason = String((b && b.season) || '').trim();
+            const ready = revealAll || (!stillFuture[ballSeason] && !heldNames.has(nm));
+            if (ready) {
+                if (!ballTypes.some(function (x) { return x.name === nm; })) {
+                    ballTypes.push(b);
+                    if (inventory[b.id] === undefined) inventory[b.id] = 0;
+                    changed = true;
+                }
+                return false;
+            }
+            return true;
+        });
+        if (revealAll) {
+            st.seasons = []; st.spirits = []; st.balls = []; st.ballNames = [];
+            changed = true;
+        }
+        if (changed) {
+            saveFutureStaged(st);
+            if (dataLoaded) {
+                persistAll();
+                refreshIdSequences();
+                populateSeasonDropdown();
+                recheckCurrentSeasonByDate();
+                fullRender();
+            }
+        }
+        return changed;
+    }
+
+    // 软件开着跨过赛季开始日期时，每 60 秒检查一次是否可以放出新赛季内容
+    function checkSeasonRollover() {
+        if (!dataLoaded) return;
+        if (releaseStagedFuture(false)) {
+            showToast('🎉 新赛季已开启，新赛季内容已就绪');
+            checkGameDataUpdates(true);
+        }
+    }
+
     function loadData() {
         window.scrollPositions = {};
 
         let sb = localStorage.getItem(STORAGE.BALLS); if(sb) { ballTypes = JSON.parse(sb); } else ballTypes = getDefaultBalls();
-        // V1.6.0：球种新增「赛季球」标记，老数据补字段
-        ballTypes.forEach(function (b) { if (!b) return; if (b.isSeason === undefined || b.isSeason === null) b.isSeason = false; else b.isSeason = !!b.isSeason; });
+        // V1.6.0：球种新增「赛季球」标记，老数据补字段；V1.7.3 补「所属赛季」字段
+        ballTypes.forEach(function (b) { if (!b) return; if (b.isSeason === undefined || b.isSeason === null) b.isSeason = false; else b.isSeason = !!b.isSeason; if (b.season === undefined || b.season === null) b.season = ''; });
         let si = localStorage.getItem(STORAGE.INVENTORY); if(si) inventory = JSON.parse(si); else inventory = {};
         let sp = localStorage.getItem(STORAGE.PRESET); if(sp) { presetSpirits = JSON.parse(sp); } else presetSpirits = getDefaultPreset();
         let st = localStorage.getItem(STORAGE.SPIRITS); if(st) spirits = JSON.parse(st); else spirits = [];
@@ -1903,6 +2070,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         let bps = localStorage.getItem('setting_balls_per_spirit'); if(bps) settingBallsPerSpirit = parseInt(bps) || 1200;
         let cs = localStorage.getItem('setting_current_season'); if(cs) currentSeasonId = parseInt(cs); else currentSeasonId = null;
         // 废弃 recommendOpen 读取，但保留
+
+        // V1.7.3：先放回已到开始日期的暂存内容，再把「所属赛季还没开始」的内容收进暂存区
+        // （放在补齐日期之前，避免缺失日期的赛季被误判成已开始；不删任何数据）
+        releaseStagedFuture(false);
+        hideUnstartedSeasonData();
 
         seasons.forEach(s => {
             if (!s.startDate || !s.endDate) {
@@ -1968,15 +2140,18 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 }
             }
         } catch (e) {}
+        dataLoaded = true;
     }
 
     function refreshIdSequences() {
         let maxBallId = 0, maxPresetId = 0, maxSpiritId = 0, maxCapturedId = 0, maxSeasonId = 0, maxUnknownId = 0;
-        ballTypes.forEach(b => { if(b.id > maxBallId) maxBallId = b.id; });
-        presetSpirits.forEach(p => { if(p.id > maxPresetId) maxPresetId = p.id; });
+        // 暂存区里的条目也参与 ID 序列计算，避免新赛季放出后与新建条目撞 ID
+        const staged = getFutureStaged();
+        ballTypes.concat(staged.balls).forEach(b => { if(b.id > maxBallId) maxBallId = b.id; });
+        presetSpirits.concat(staged.spirits).forEach(p => { if(p.id > maxPresetId) maxPresetId = p.id; });
         spirits.forEach(s => { if(s.id > maxSpiritId) maxSpiritId = s.id; });
         capturedSpirits.forEach(c => { if(c.id > maxCapturedId) maxCapturedId = c.id; });
-        seasons.forEach(s => { if(s.id > maxSeasonId) maxSeasonId = s.id; });
+        seasons.concat(staged.seasons).forEach(s => { if(s.id > maxSeasonId) maxSeasonId = s.id; });
         unknownRecords.forEach(u => { if(u.id > maxUnknownId) maxUnknownId = u.id; });
         nextBallId = maxBallId + 1;
         nextPresetId = maxPresetId + 1;
@@ -3380,10 +3555,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const ball = isEdit ? ballTypes.find(b => b.id === ballId) : null;
         if (isEdit && !ball) return;
         const allAttrs = getAllAttributes();
-        const cur = ball || { name: '', attr1: '', attr2: '', isSeason: false };
+        const cur = ball || { name: '', attr1: '', attr2: '', isSeason: false, season: '' };
         const stockVal = ball ? (inventory[ball.id] || 0) : 0;
         const attrOpts = sel => '<option value="">无</option>' + allAttrs.map(a =>
             `<option value="${a}" ${sel === a ? 'selected' : ''}>${a}</option>`).join('');
+        const curBallSeason = String(cur.season || '');
+        const seasonOpts = [...seasons].sort((a, b) => (b.order || 0) - (a.order || 0))
+            .map(s => `<option value="${escapeHtml(s.name)}" ${curBallSeason === s.name ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('');
+        const fallbackSeasonOpt = curBallSeason && !seasons.some(s => s.name === curBallSeason)
+            ? `<option value="${escapeHtml(curBallSeason)}" selected>${escapeHtml(curBallSeason)}</option>` : '';
         const modal = document.createElement('div');
         modal.className = 'modal';
         modal.innerHTML = `<div class="modal-content" style="max-width:340px;">
@@ -3394,6 +3574,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 <div style="flex:1;"><label>属性 2</label><select id="ballAttr2" style="width:100%;">${attrOpts(cur.attr2)}</select></div>
             </div>
             <div><label>库存数量</label><input id="ballStockInput" type="number" min="0" value="${stockVal}"></div>
+            <div><label>所属赛季（可选）</label><select id="ballSeasonOf" style="width:100%;"><option value="" ${!curBallSeason ? 'selected' : ''}>通用（不限赛季）</option>${fallbackSeasonOpt}${seasonOpts}</select></div>
             <label style="display:flex; align-items:center; gap:8px; margin-top:10px; padding:8px 10px; background:#f4f8ef; border-radius:12px; font-size:0.78rem; color:#2b4a2b; cursor:pointer;">
                 <input type="checkbox" id="ballSeasonInput" style="width:16px; height:16px; margin:0;" ${cur.isSeason ? 'checked' : ''}>
                 <span>🌞 赛季球<span style="color:#7d9870; font-size:0.7rem;">（本赛季专门用来抓异色的球）</span></span>
@@ -3414,6 +3595,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 let newStock = parseInt(modal.querySelector('#ballStockInput').value);
                 if (isNaN(newStock) || newStock < 0) newStock = 0;
                 const newSeason = !!modal.querySelector('#ballSeasonInput').checked;
+                const newBallSeason = (modal.querySelector('#ballSeasonOf') || {}).value || '';
 
                 if (!isEdit) {
                     if (!newName) { showToast('请填写球种名称', true); return; }
@@ -3421,7 +3603,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                         showToast('已有同名球种：' + newName, true); return;
                     }
                     const nid = nextBallId++;
-                    ballTypes.push({ id: nid, name: newName, attr1: newAttr1, attr2: newAttr2, isSeason: newSeason });
+                    ballTypes.push({ id: nid, name: newName, attr1: newAttr1, attr2: newAttr2, isSeason: newSeason, season: newBallSeason });
                     inventory[nid] = newStock;
                     persistAll(); fullRender();
                     showToast('已添加球种：' + newName);
@@ -3443,6 +3625,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 ball.attr1 = newAttr1;
                 ball.attr2 = newAttr2;
                 ball.isSeason = newSeason;
+                ball.season = newBallSeason;
                 inventory[ball.id] = newStock;
                 persistAll();
                 fullRender();
@@ -4979,6 +5162,11 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         if (panel) panel.style.display = on ? 'block' : 'none';
         const badge = document.getElementById('publisherBadge');
         if (badge) badge.style.display = on ? 'inline-block' : 'none';
+        // V1.7.3：发布者要提前维护下赛季内容，打开时放回暂存；关闭时重新收起未开始赛季
+        if (dataLoaded) {
+            if (on) releaseStagedFuture(true);
+            else if (hideUnstartedSeasonData()) { persistAll(); refreshIdSequences(); populateSeasonDropdown(); recheckCurrentSeasonByDate(); fullRender(); }
+        }
     }
 
     function bindPublisherUnlock(el) {
@@ -5013,7 +5201,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             const spirits = {};
             (pack.spirits || []).forEach(p => { spirits[p.name] = [(p.attrs || []).join(','), p.type || 'normal', p.season || '']; });
             const balls = {};
-            (pack.balls || []).forEach(x => { balls[x.name] = [x.attr1 || '', x.attr2 || '', !!x.isSeason]; });
+            (pack.balls || []).forEach(x => { balls[x.name] = [x.attr1 || '', x.attr2 || '', !!x.isSeason, x.season || '']; });
             let growth = null;
             if (pack.growthSettings && typeof pack.growthSettings === 'object') {
                 growth = [String(pack.growthSettings.materialsPerRun),
@@ -5358,7 +5546,16 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         seasons.forEach(s => { if (s && s.name) knownSeasons[String(s.name).trim()] = true; });
         presetSpirits.forEach(p => { if (p && p.name) knownSpirits[String(p.name).trim()] = true; });
 
-        const res = { seasons: [], spirits: [], balls: [], growth: null, skipped: 0, pastSeasons: 0, pastSeasonNames: [] };
+        const res = { seasons: [], spirits: [], balls: [], growth: null,
+                      skipped: 0, pastSeasons: 0, pastSeasonNames: [],
+                      futureSeasons: [], futureSpirits: 0, futureBalls: 0, futureGrowth: false };
+
+        // V1.7.3：数据包里可能有「还没开始」的下赛季内容，一律先扣住，
+        // 等系统日期进入该赛季 startDate 之后才提示用户更新。
+        const futureSeasonNames = futureSeasonNamesOf(pack);
+        const holdFutureExtras = Object.keys(futureSeasonNames).length > 0;
+        // 包里有任意球种标了「所属赛季」时，按标签精确判断；都没标（老数据包）才退回整体延后
+        const packTagsBalls = (pack.balls || []).some(b => b && String(b.season || '').trim());
 
         const newSeasonNames = {};
         (pack.seasons || []).forEach(rs => {
@@ -5368,6 +5565,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             if (isSeasonEnded(rs.endDate)) {
                 res.pastSeasons++;
                 res.pastSeasonNames.push(name);
+                return;
+            }
+            // 还没开始的赛季：先不显示、不推送（也不泄露赛季名）
+            if (isSeasonNotStarted(rs.startDate)) {
+                res.futureSeasons.push(name);
+                knownSeasons[name] = true;
+                futureSeasonNames[name] = true;
                 return;
             }
             knownSeasons[name] = true;      // 远端包内同名只算一次
@@ -5384,6 +5588,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             const name = String((rp && rp.name) || '').trim();
             if (!name) return;
             const sName = rp.season ? String(rp.season).trim() : '';
+            if (futureSeasonNames[sName]) { res.futureSpirits++; return; }
             if (newSeasonNames[sName]) {
                 // 新赛季里的精灵：本地没有 → 新增
                 if (knownSpirits[name]) return;     // 本地已有同名精灵，不覆盖、不重复加
@@ -5410,16 +5615,25 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         (pack.balls || []).forEach(rb => {
             const name = String((rb && rb.name) || '').trim();
             if (!name || knownBalls[name]) return;
+            // 球种标了所属赛季且该赛季还没开始 → 延后；
+            // 老数据包没标赛季但有未开始赛季时，新增球种一并随新赛季延后，避免提前泄密
+            const ballSeason = String((rb && rb.season) || '').trim();
+            if (futureSeasonNames[ballSeason] || (!packTagsBalls && holdFutureExtras && !ballSeason)) {
+                res.futureBalls++;
+                return;
+            }
             knownBalls[name] = true;
             res.balls.push({
                 name: name,
                 attr1: rb.attr1 || '',
                 attr2: rb.attr2 || '',
-                isSeason: !!rb.isSeason
+                isSeason: !!rb.isSeason,
+                season: ballSeason
             });
         });
 
         // 成长计划设置：三项数值和本地不同才提示同步（默认 3 材料 / 每周 3 次 / 1 印记）
+        // 有未开始赛季时一并延后，避免下赛季参数提前生效
         const gs = pack.growthSettings;
         if (gs && typeof gs === 'object') {
             const norm = v => { const n = parseInt(v); return (isNaN(n) || n < 1) ? null : n; };
@@ -5432,7 +5646,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 const diffGrowth = remote.materialsPerRun !== growthData.materialsPerRun
                     || remote.runsPerWeek !== growthData.runsPerWeek
                     || remote.sealsPerRun !== growthData.sealsPerRun;
-                if (diffGrowth) res.growth = remote;
+                if (holdFutureExtras) {
+                    if (diffGrowth) res.futureGrowth = true;
+                } else if (diffGrowth) res.growth = remote;
             }
         }
         return res;
@@ -5464,21 +5680,51 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             return;
         }
 
+        // V1.7.3：回填球种的「所属赛季」元数据（只补标签，不碰名字/属性/库存），
+        // 并把延后推送的球种名字记进暂存区，赛季开始时就能准确放回
+        const futureNames = futureSeasonNamesOf(pack);
+        const hasFuturePack = Object.keys(futureNames).length > 0;
+        const packTagsBalls = (pack.balls || []).some(b => b && String(b.season || '').trim());
+        const deferredBallNames = [];
+        let ballMetaChanged = false;
+        (pack.balls || []).forEach(rb => {
+            if (!rb || !rb.name) return;
+            const nm = String(rb.name).trim();
+            const bs = String(rb.season || '').trim();
+            const local = ballTypes.find(b => String(b.name || '').trim() === nm);
+            if (local && bs && !local.season) { local.season = bs; ballMetaChanged = true; }
+            // 只记「本批被延后、且本地还没有」的新球种，避免把已有球种误收进暂存区
+            const isFutureBall = futureNames[bs] || (!packTagsBalls && hasFuturePack && !bs);
+            if (isFutureBall && !local) deferredBallNames.push(nm);
+        });
+        const staged = getFutureStaged();
+        if (deferredBallNames.length) {
+            deferredBallNames.forEach(nm => { if (!staged.ballNames.includes(nm)) staged.ballNames.push(nm); });
+            saveFutureStaged(staged);
+        }
+        if (ballMetaChanged) persistAll();
+        hideUnstartedSeasonData();
+
         const diff = diffGameData(pack);
         const totalNew = diff.seasons.length + diff.spirits.length + diff.balls.length + (diff.growth ? 1 : 0);
         if (!totalNew) {
             if (remoteVer) localStorage.setItem(DATA_VERSION_KEY, remoteVer);
             loadDataConfig();
+            const hasFuture = !isPublisherMode()
+                && (diff.futureSeasons.length || diff.futureSpirits || diff.futureBalls || diff.futureGrowth);
+            // 不透露下赛季名称/内容，只说明「赛季开始后再提示更新」
+            const hint = hasFuture ? '（下个赛季内容将在赛季开始后提示更新）' : '';
             if (st) {
                 st.textContent = ((remoteVer && remoteVer !== localVer)
                     ? (isPublisherMode()
                         ? '数据已是最新（当前赛季无缺失项，过往赛季不参与比对）'
-                        : '数据已是最新（没有新赛季 / 新球种）')
+                        : (hasFuture ? '数据已是最新' : '数据已是最新（没有新赛季 / 新球种）'))
                     : '数据已是最新')
+                    + hint
                     + (fromFile ? '（来自本地文件）'
                         : (viaMirror ? '｜本次走镜像地址，若刚发布建议稍后再检查' : ''));
             }
-            setTopDataStatus('📦 游戏数据已是最新' + (verShow ? '（数据版本 ' + verShow + '）' : ''));
+            setTopDataStatus('📦 游戏数据已是最新' + (verShow ? '（数据版本 ' + verShow + '）' : '') + hint);
             return;
         }
 
@@ -5602,6 +5848,10 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                   + escapeHtml(diff.pastSeasonNames.slice(0, 4).join('、'))
                   + (diff.pastSeasonNames.length > 4 ? ' 等' : '')
                   + '），过往赛季不推送。</div>'
+                : '')
+            + (diff.futureSeasons.length && !isPublisherMode()
+                ? '<div style="margin-top:6px; font-size:0.7rem; color:#8a9a80; line-height:1.4;">'
+                  + '数据包里还有<b>尚未开始</b>的下个赛季内容，已暂缓；等赛季开启后再提示更新。</div>'
                 : '')
             + '<div style="display:flex; gap:8px; margin-top:14px;">'
             + '<button id="applyDataBtn" class="primary">更新到本地</button>'
@@ -5727,11 +5977,15 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         const seasonByName = {};
         seasons.forEach(s => { if (s && s.name) seasonByName[String(s.name).trim()] = s; });
 
+        const futureSeasonNames = futureSeasonNamesOf(pack);
+        const holdFutureExtras = Object.keys(futureSeasonNames).length > 0;
+        const packTagsBalls = (pack.balls || []).some(b => b && String(b.season || '').trim());
         const newSeasonNames = {};
         (pack.seasons || []).forEach(rs => {
             const name = String((rs && rs.name) || '').trim();
             if (!name || seasonByName[name]) return;
             if (isSeasonEnded(rs.endDate)) return;   // 已结束的赛季不导入（与 diff 保持一致）
+            if (isSeasonNotStarted(rs.startDate)) return;  // 还没开始的赛季不导入（与 diff 保持一致）
             const ns = {
                 id: nextSeasonId++, name: name,
                 order: (rs.order === undefined || rs.order === null) ? 0 : rs.order,
@@ -5753,6 +6007,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
             if (!name) return;
             if (selected && !selected.has(name)) return;    // 用户取消勾选，不添加
             const sName = rp.season ? String(rp.season).trim() : '';
+            if (futureSeasonNames[sName]) return;   // 未开始赛季的精灵不导入
             const seasonObj = sName ? seasonByName[sName] : null;
             const eligible = allowRestore
                 ? (!!newSeasonNames[sName] || (!!sName && sName === curSeasonName))  // 补回：新赛季 or 当前赛季
@@ -5775,19 +6030,21 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         (pack.balls || []).forEach(rb => {
             const name = String((rb && rb.name) || '').trim();
             if (!name) return;
+            const ballSeason = String((rb && rb.season) || '').trim();
+            if (futureSeasonNames[ballSeason] || (!packTagsBalls && holdFutureExtras && !ballSeason)) return;
             if (ballTypes.some(b => String(b.name).trim() === name)) return;
             const nid = nextBallId++;
             ballTypes.push({
                 id: nid, name: name,
                 attr1: rb.attr1 || '', attr2: rb.attr2 || '',
-                isSeason: !!rb.isSeason
+                isSeason: !!rb.isSeason, season: ballSeason
             });
             inventory[nid] = 0;
             added.balls++;
         });
 
-        // 成长计划设置：用户在弹窗里勾了才同步（默认勾选）
-        if (applyGrowth && pack.growthSettings) {
+        // 成长计划设置：用户在弹窗里勾了才同步（默认勾选）；有未开始赛季时延后
+        if (applyGrowth && !holdFutureExtras && pack.growthSettings) {
             const gs = pack.growthSettings;
             const norm = (v, d) => { const n = parseInt(v); return (isNaN(n) || n < 1) ? d : n; };
             growthData.materialsPerRun = norm(gs.materialsPerRun, growthData.materialsPerRun);
@@ -5842,7 +6099,9 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 name: b.name,
                 attr1: b.attr1 || '',
                 attr2: b.attr2 || '',
-                isSeason: !!b.isSeason
+                isSeason: !!b.isSeason,
+                // V1.7.3：球种可标「所属赛季」，玩家端在赛季开始前不会收到它
+                season: b.season || ''
             }))
         };
         if (!selection || selection.growth !== false) {
@@ -5896,7 +6155,8 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         });
         const ballRows = full.balls.map(b => {
             const attrs = [b.attr1, b.attr2].filter(a => a && a !== '无').join(' + ') || '无属性';
-            return row('ball', b.name, b.name, escapeHtml(attrs) + (b.isSeason ? '　🌞 赛季球' : ''), '', true);
+            return row('ball', b.name, b.name, escapeHtml(attrs) + (b.isSeason ? '　🌞 赛季球' : '')
+                + (b.season ? '　赛季：' + escapeHtml(b.season) : ''), '', true);
         });
         let growthHtml = '';
         if (full.growthSettings) {
@@ -6338,7 +6598,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
     }
 
     // 启动后静默同步一次游戏数据由 initPythonAPI 的通道就绪回调触发（时序更可靠）
-    function init(){ loadData(); initTabs(); bindActions(); initPythonAPI(); fullRender(); loadUpdateConfig(); loadDataConfig(); bindDataSyncButtons(); maybeAutoCheckUpdate(); }
+    function init(){ loadData(); initTabs(); bindActions(); initPythonAPI(); fullRender(); loadUpdateConfig(); loadDataConfig(); bindDataSyncButtons(); maybeAutoCheckUpdate(); setInterval(checkSeasonRollover, 60000); }
     init();
 </script>
 </body>
